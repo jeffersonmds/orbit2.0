@@ -10,13 +10,11 @@ namespace Orbit.Services;
 
 // Estado da versão em relação ao código. Behind = commits novos no repo; Dirty = código com
 // alterações não commitadas (o build pode estar diferente mesmo com Behind = 0).
-// DownloadUrl = modo GitHub (sem o código nesta máquina): zip do build automático da última versão.
+// DownloadUrl = zip do build automático da última release.
 public sealed record UpdateStatus(string? Commit, int Behind, bool Dirty, bool CanUpdate, string Reason, string? DownloadUrl = null);
 
-// Autoatualização. Com o código nesta máquina: o build grava a pasta do repo e o commit (Orbit.csproj),
-// o Orbit instalado compara com o repo e republica (dotnet publish). Sem o código (outro notebook):
-// compara com a última release do GitHub (build automático, .github/workflows/release.yml) e baixa o zip.
-// Nos dois casos troca os próprios arquivos com um script que espera ele fechar, guarda backup e volta
+// Autoatualização: o build grava o commit (Orbit.csproj); o Orbit instalado compara com a última release do
+// GitHub (build automático, .github/workflows/release.yml) e baixa o zip. Troca os próprios arquivos com um script que espera ele fechar, guarda backup e volta
 // atrás se a versão nova não ficar de pé (ex.: Smart App Control barrando binário recém-compilado).
 public static class SelfUpdate
 {
@@ -45,17 +43,13 @@ public static class SelfUpdate
 
     public static async Task<UpdateStatus> CheckAsync()
     {
-        var (commit, builtDirty) = Current;
+        var (commit, _) = Current;
         var repo = RepoRoot;
         var exeDir = Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "";
-        if (repo is null || !Directory.Exists(Path.Combine(repo, ".git")))
-            return await CheckGitHubAsync(commit);
-        if (IsInside(exeDir, repo))
+        if (repo is not null && IsInside(exeDir, repo))
             return new(commit, 0, false, false, "Rodando do código (Debug): use dotnet run");
-        int behind = 0;
-        if (commit is not null && int.TryParse((await Git(repo, $"rev-list --count {commit}..HEAD")).Out.Trim(), out var n)) behind = n;
-        bool dirty = (await Git(repo, "status --porcelain")).Out.Trim().Length > 0;
-        return new(commit, behind, dirty || builtDirty, true, "");
+        // Só o GitHub manda: o código local pode estar no meio de um trabalho (o repo é usado em várias máquinas).
+        return await CheckGitHubAsync(commit);
     }
 
     public const string GitHubRepo = "jeffersonmds/orbit2.0";
@@ -104,8 +98,9 @@ public static class SelfUpdate
         }
     }
 
-    // Prepara a versão nova numa pasta: baixa do GitHub ou publica do código local.
-    public static Task<string> PrepareAsync(UpdateStatus s) => s.DownloadUrl is { } url ? DownloadAsync(url) : PublishAsync();
+    // Prepara a versão nova numa pasta: baixa o zip da release do GitHub.
+    public static Task<string> PrepareAsync(UpdateStatus s) =>
+        DownloadAsync(s.DownloadUrl ?? throw new InvalidOperationException("Sem pacote do GitHub"));
 
     private static async Task<string> DownloadAsync(string url)
     {
@@ -119,18 +114,6 @@ public static class SelfUpdate
         System.IO.Compression.ZipFile.ExtractToDirectory(zip, staging);
         File.Delete(zip);
         if (!File.Exists(Path.Combine(staging, "Orbit.exe"))) throw new InvalidOperationException("pacote do GitHub sem Orbit.exe");
-        return staging;
-    }
-
-    // dotnet publish do código pra pasta de preparo. Devolve a pasta, ou lança com o fim do log.
-    public static async Task<string> PublishAsync()
-    {
-        var repo = RepoRoot ?? throw new InvalidOperationException("Sem pasta do código");
-        var staging = Path.Combine(LocalDir, "publish");
-        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-        var r = await Run("dotnet", $"publish \"{Path.Combine(repo, "Orbit", "Orbit.csproj")}\" -c Release -r win-x64 --self-contained -o \"{staging}\" -nologo", repo);
-        if (r.Exit != 0 || !File.Exists(Path.Combine(staging, "Orbit.exe")))
-            throw new InvalidOperationException("dotnet publish falhou: " + string.Join(" | ", r.Out.Split('\n').Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)).Take(3)));
         return staging;
     }
 
@@ -205,10 +188,9 @@ public static class SelfUpdate
         var version = s.Commit is null ? "Versão sem commit gravado" : $"Versão {s.Commit}";
         if (!s.CanUpdate) return $"{version} · {s.Reason}";
         var parts = new System.Collections.Generic.List<string>();
-        var where = s.DownloadUrl is null ? "no código" : "no GitHub";
-        if (s.Behind > 0) parts.Add(s.Behind == 1 ? $"1 commit novo {where}" : $"{s.Behind} commits novos {where}");
+        if (s.Behind > 0) parts.Add(s.Behind == 1 ? $"1 commit novo no GitHub" : $"{s.Behind} commits novos no GitHub");
         if (s.Dirty) parts.Add("código com alterações não commitadas");
-        return $"{version} · " + (parts.Count == 0 ? (s.DownloadUrl is null ? "em dia com o código" : "em dia com o GitHub") : string.Join(", ", parts));
+        return $"{version} · " + (parts.Count == 0 ? "em dia com o GitHub" : string.Join(", ", parts));
     }
 
     // Resultado da última troca (linha do update.log), se foi agora há pouco: o Orbit novo avisa ao abrir.
@@ -229,28 +211,5 @@ public static class SelfUpdate
             return File.Exists(log) ? File.ReadLines(log).LastOrDefault() : null;
         }
         catch { return null; }
-    }
-
-    private static Task<(int Exit, string Out)> Git(string repo, string args) => Run("git", $"-C \"{repo}\" {args}", repo);
-
-    private static async Task<(int Exit, string Out)> Run(string file, string args, string cwd)
-    {
-        try
-        {
-            using var p = Process.Start(new ProcessStartInfo(file, args)
-            {
-                WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardOutput = true, RedirectStandardError = true,
-            })!;
-            var outTask = p.StandardOutput.ReadToEndAsync();
-            var errTask = p.StandardError.ReadToEndAsync();
-            await p.WaitForExitAsync();
-            return (p.ExitCode, await outTask + await errTask);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Autoatualização: falhou ao rodar {Arquivo}", file);
-            return (-1, ex.Message);
-        }
     }
 }
