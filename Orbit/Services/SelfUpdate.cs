@@ -188,9 +188,9 @@ public static class SelfUpdate
         var version = s.Commit is null ? "Versão sem commit gravado" : $"Versão {s.Commit}";
         if (!s.CanUpdate) return $"{version} · {s.Reason}";
         var parts = new System.Collections.Generic.List<string>();
-        if (s.Behind > 0) parts.Add(s.Behind == 1 ? $"1 commit novo no GitHub" : $"{s.Behind} commits novos no GitHub");
+        if (s.Behind > 0) parts.Add(s.Behind == 1 ? $"1 commit novo" : $"{s.Behind} commits novos");
         if (s.Dirty) parts.Add("código com alterações não commitadas");
-        return $"{version} · " + (parts.Count == 0 ? "em dia com o GitHub" : string.Join(", ", parts));
+        return $"{version} · " + (parts.Count == 0 ? "em dia" : string.Join(", ", parts));
     }
 
     // Resultado da última troca (linha do update.log), se foi agora há pouco: o Orbit novo avisa ao abrir.
