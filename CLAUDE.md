@@ -14,6 +14,7 @@ Código, comentários e commits são em **português**.
 dotnet build                              # app + testes (Orbit.slnx)
 dotnet run --project Orbit                # roda a ilha
 dotnet run --project Orbit.Tests          # roda TODOS os testes; exit != 0 se falhar
+# CI (.github/workflows/ci.yml): build + testes em windows-latest a cada push/PR; o release.yml também roda os testes antes de publicar
 installer\build.ps1                       # publish self-contained + Inno Setup → installer\Orbit2Setup.exe
 ```
 
@@ -34,6 +35,9 @@ rebuild (novo hash) e tente de novo. Evite pacotes NuGet com DLL nativa de terce
 - **`IslandMachine`** (puro) decide o estado: Repouso, Atividade, Alerta, Expandida, Oculta.
   `IslandViewModel` orquestra a máquina e as abas; a janela reage a `Mode` (layout/animação)
   e a `Peek` (reinicia o timer do alerta).
+  `IslandViewModel` é `partial` por área: núcleo (construtor, abas, `Refresh`), `.Pilula` (cor, barrinhas,
+  câmera/mic, jogo), `.Alertas` (`Notify`, recentes, vigias de fundo), `.Dispositivos` (ponte, envio PC → aparelho)
+  e `.Atualizacao`. O construtor só cria e registra; a ligação de eventos fica nos `Wire*`/`StartWatchers` da área.
 - **Abas** herdam `Tabs/TabViewModel` e ficam em `Tabs/<Nome>/` (`XViewModel` + `XView.xaml`, com
   `DataTemplate` por tipo em `IslandWindow.xaml`). São registradas no construtor de
   `IslandViewModel` (`Register(...)`, acima da linha-âncora) e ordenadas por
