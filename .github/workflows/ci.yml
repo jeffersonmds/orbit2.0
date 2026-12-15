@@ -1,0 +1,34 @@
+# Validação: compila app + testes e roda o harness (Orbit.Tests) a cada push fora do master e em PR.
+# O master é validado pelo release.yml, que roda os mesmos testes antes de publicar.
+name: ci
+
+on:
+  push:
+    branches-ignore: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build Orbit.slnx -c Release
+
+      # Harness próprio: exit != 0 se algum Check falhar.
+      - name: Testes
+        run: dotnet run --project Orbit.Tests -c Release --no-build
