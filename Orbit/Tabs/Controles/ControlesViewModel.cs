@@ -147,11 +147,18 @@ public sealed partial class ControlesViewModel : TabViewModel
     private void OpenVolume()
     {
         _volume?.Dispose();
-        _volume = new Volume();
+        _volume = new Volume(followDefault: true);
         HasAudio = _volume.Available;
         Sync(_volume.Percent, _volume.Muted);
         var v = _volume;
         _volume.Changed += (p, m) => Application.Current?.Dispatcher.BeginInvoke(() => { if (_volume == v) Sync(p, m); });
+        // Saída padrão trocou com a aba aberta (fone conectou, troca fora do Orbit): o slider passa pra saída nova.
+        _volume.OutputChanged += () => Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            if (_volume != v || !_active) return;
+            OpenVolume();
+            if (_mixer is not null) { RefreshOutputs(); RefreshApps(); }
+        });
     }
 
     // --- Mixer: vive só aberto e com a aba visível ---

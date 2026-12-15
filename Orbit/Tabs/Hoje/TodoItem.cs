@@ -21,8 +21,9 @@ public sealed partial class TodoItem : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DueLabel))] private DateTime? _due;
     public bool Reminded { get; set; }
 
-    // ponytail: calculado ao desenhar; atravessar a meia-noite com a aba aberta deixa "amanhã" velho até reabrir.
+    // Calculado ao desenhar; a aba Hoje chama RefreshLabel quando vira o dia ("amanhã 9h" → "09:00").
     public string? DueLabel => DueText(Due, DateTime.Today);
+    public void RefreshLabel() => OnPropertyChanged(nameof(DueLabel));
 
     [ObservableProperty] private bool _done;
     // Venceu e não foi feita: horário em laranja e sobe pro topo (HojeViewModel.RefreshOverdue).

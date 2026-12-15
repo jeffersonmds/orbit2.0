@@ -1,22 +1,30 @@
 using System;
 using NAudio.CoreAudioApi;
+using NAudio.CoreAudioApi.Interfaces;
 using Serilog;
 
 namespace Orbit.Services;
 
 // Volume mestre da saída padrão (Core Audio via NAudio.Wasapi). Criado só com a aba
-// Controles visível; Dispose solta o callback do Windows.
-// ponytail: troca de dispositivo padrão com a aba aberta não é seguida; reabrir a aba resolve.
-public sealed class Volume : IDisposable
+// Controles visível; Dispose solta os callbacks do Windows.
+// followDefault: avisa (OutputChanged) quando a saída padrão troca — quem usa recria o Volume na saída nova.
+public sealed class Volume : IDisposable, IMMNotificationClient
 {
     private readonly MMDeviceEnumerator _enumerator = new();
     private readonly MMDevice? _device;
+    private readonly bool _following;
 
     // (0–100, mudo). Vem de thread do Windows — quem assina volta pro dispatcher.
     public event Action<double, bool>? Changed;
 
-    public Volume()
+    // Saída padrão trocou (fone conectou, troca nas Configurações). Thread do COM — quem assina volta pro dispatcher.
+    public event Action? OutputChanged;
+
+    public Volume(bool followDefault = false)
     {
+        if (followDefault)
+            try { _enumerator.RegisterEndpointNotificationCallback(this); _following = true; }
+            catch (Exception ex) { Log.Warning(ex, "Volume: sem aviso de troca de saída"); }
         try
         {
             _device = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
@@ -47,8 +55,18 @@ public sealed class Volume : IDisposable
     public static double ToPercent(float scalar) => Math.Round(Math.Clamp(scalar, 0f, 1f) * 100);
     public static float ToScalar(double percent) => (float)(Math.Clamp(percent, 0, 100) / 100);
 
+    public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
+    {
+        if (flow == DataFlow.Render && role == Role.Multimedia && _device?.ID != defaultDeviceId) OutputChanged?.Invoke();
+    }
+    public void OnDeviceStateChanged(string deviceId, DeviceState newState) { }
+    public void OnDeviceAdded(string pwstrDeviceId) { }
+    public void OnDeviceRemoved(string deviceId) { }
+    public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
+
     public void Dispose()
     {
+        if (_following) try { _enumerator.UnregisterEndpointNotificationCallback(this); } catch { }
         if (_device is not null)
         {
             _device.AudioEndpointVolume.OnVolumeNotification -= OnNotify;

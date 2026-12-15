@@ -1607,6 +1607,19 @@ public static class Program
             Check("agenda: cor só com mais de uma agenda", Agenda.ColorOf(0, 1) is null && Agenda.ColorOf(0, 2) != Agenda.ColorOf(1, 2));
             Check("agenda: dias com evento (dia todo de 2 dias conta nos dois)", marked.SetEquals(new[] { day, day.AddDays(1), day.AddDays(2) }));
 
+            var lastGood = new Dictionary<string, string>();
+            var icsLinks = new[] { "https://a", "https://b" };
+            var lg1 = AgendaViewModel.WithLastGood(icsLinks, new string?[] { "A1", "B1" }, lastGood);
+            var lg2 = AgendaViewModel.WithLastGood(icsLinks, new string?[] { "A2", null }, lastGood);
+            Check("agenda: link que falha mostra a última leitura boa", lg1.SequenceEqual(new[] { "A1", "B1" }) && lg2.SequenceEqual(new[] { "A2", "B1" }));
+            var lg3 = AgendaViewModel.WithLastGood(new[] { "https://a", "https://c" }, new string?[] { null, null }, lastGood);
+            Check("agenda: link novo sem resposta fica vazio; tirado sai do cache", lg3[0] == "A2" && lg3[1] is null && !lastGood.ContainsKey("https://b"));
+            Check("agenda: status da busca", AgendaViewModel.FetchStatus(2, 0, 0) is null
+                && AgendaViewModel.FetchStatus(2, 1, 1) == "1 agenda(s) sem resposta · última leitura"
+                && AgendaViewModel.FetchStatus(2, 1, 0) == "1 agenda(s) sem resposta"
+                && AgendaViewModel.FetchStatus(1, 1, 1) == "sem conexão · mostrando a última leitura"
+                && AgendaViewModel.FetchStatus(1, 1, 0) == "agenda indisponível");
+
             Check("bluetooth: níveis de bateria fraca", BluetoothBattery.LowLevel(80) == 0 && BluetoothBattery.LowLevel(20) == 1 && BluetoothBattery.LowLevel(10) == 2);
             Check("bluetooth: aviso de conexão com bateria", BluetoothBattery.ConnectedSignal("QCY", 80) is { Detail: "Bateria 80%", Level: 0.8 }
                 && BluetoothBattery.ConnectedSignal("QCY", null) is { Detail: null, Level: null });
@@ -2471,6 +2484,10 @@ public static class Program
 
         // Lembrete pelo texto (agora: quinta 15/10/2026 14:00)
         var agora = new DateTime(2026, 10, 15, 14, 0, 0);
+        Check("hoje: percebe a virada do dia", HojeViewModel.DayTurned(agora.Date, agora.Date.AddDays(1).AddSeconds(1))
+            && !HojeViewModel.DayTurned(agora.Date, agora) && !HojeViewModel.DayTurned(default, agora));
+        Check("lembrete: \"amanhã\" vira só a hora no dia seguinte", TodoItem.DueText(agora.Date.AddDays(1).AddHours(9), agora.Date) == "amanhã 09:00"
+            && TodoItem.DueText(agora.Date.AddDays(1).AddHours(9), agora.Date.AddDays(1)) == "09:00");
         Check("lembrete: sem horário = sem lembrete", TodoItem.ParseDue("comprar 2 pães", agora) == ("comprar 2 pães", null));
         Check("lembrete: 15:30 hoje", TodoItem.ParseDue("ligar pro cliente 15:30", agora) == ("ligar pro cliente", agora.Date.AddHours(15.5)));
         Check("lembrete: às 15h", TodoItem.ParseDue("reunião às 15h", agora) == ("reunião", agora.Date.AddHours(15)));

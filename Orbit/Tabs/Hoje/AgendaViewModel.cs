@@ -25,6 +25,9 @@ public sealed partial class AgendaViewModel : ObservableObject
     private readonly DispatcherTimer _remind = new();
     private readonly DispatcherTimer _countdown = new();
     private readonly HashSet<string> _alerted = new();
+    // Última resposta boa de cada link: um link que falha mostra a leitura anterior em vez de sumir.
+    // ponytail: só em memória; abrir o Orbit já sem rede começa sem agenda (no disco seria a agenda em claro).
+    private readonly Dictionary<string, string> _lastGood = new();
     private List<AgendaEvent> _events = new();
     private string _urlsAt = "";
     private DateTime? _fetchedAt;
@@ -86,10 +89,11 @@ public sealed partial class AgendaViewModel : ObservableObject
     }
 
     // Aba Hoje aberta: link novo/removido em Ajustes ou dado velho busca de novo; senão só tira o que já acabou.
-    public void Touch()
+    // newDay: virou o dia com a aba aberta; busca de novo porque a semana buscada pode ser a anterior.
+    public void Touch(bool newDay = false)
     {
         Day = DateTime.Today;
-        if (UrlsKey() != _urlsAt || Freshness.IsStale(_fetchedAt, Every, DateTime.Now)) _ = Refresh();
+        if (newDay || UrlsKey() != _urlsAt || Freshness.IsStale(_fetchedAt, Every, DateTime.Now)) _ = Refresh();
         else Publish();
     }
 
@@ -127,24 +131,46 @@ public sealed partial class AgendaViewModel : ObservableObject
             // Semana inteira (de segunda) pros pontinhos; no domingo vai até amanhã pro aviso de segunda cedo.
             var from = WeekStart(DateTime.Today);
             var to = new[] { from.AddDays(7), DateTime.Today.AddDays(2) }.Max();
-            var texts = await Task.WhenAll(urls.Select(_api.GetTextAsync));
-            var ok = texts.OfType<string>().ToList();
-            // ponytail: com um link falhando, os eventos dele somem até a próxima busca (sem cache por link).
-            // Cor pela posição do link em Ajustes: estável enquanto a lista não muda.
-            if (ok.Count > 0)
+            var fresh = await Task.WhenAll(urls.Select(_api.GetTextAsync));
+            var texts = WithLastGood(urls, fresh, _lastGood);
+            int failed = fresh.Count(t => t is null), stale = texts.Count(t => t is not null) - (urls.Count - failed);
+            // Cor pela posição do link em Ajustes: estável enquanto a lista não muda. Texto em cache é reparseado:
+            // a janela (semana) anda e a recorrência sai certa mesmo dias depois.
+            if (texts.Any(t => t is not null))
                 _events = await Task.Run(() => texts
                     .SelectMany((t, i) => t is null ? Enumerable.Empty<AgendaEvent>()
                         : Agenda.Parse(t, from, to).Select(e => e with { Color = Agenda.ColorOf(i, urls.Count) }))
                     .OrderBy(e => e.Start).ToList());
-            int failed = urls.Count - ok.Count;
-            Status = failed == 0 ? null : failed == urls.Count ? "agenda indisponível" : $"{failed} agenda(s) sem resposta";
+            Status = FetchStatus(urls.Count, failed, stale);
+            if (failed < urls.Count) _fetchedAt = DateTime.Now;
             _urlsAt = string.Join("\n", urls);
-            if (ok.Count > 0) _fetchedAt = DateTime.Now;
         }
         finally { _fetching = false; }
         Publish();
         Plan();
     }
+
+    // Junta a busca nova com a última boa de cada link (e atualiza o cache). Links tirados de Ajustes saem do cache.
+    public static string?[] WithLastGood(IReadOnlyList<string> urls, IReadOnlyList<string?> fresh, Dictionary<string, string> lastGood)
+    {
+        foreach (var gone in lastGood.Keys.Except(urls).ToList()) lastGood.Remove(gone);
+        var result = new string?[urls.Count];
+        for (int i = 0; i < urls.Count; i++)
+        {
+            if (fresh[i] is { } t) lastGood[urls[i]] = t;
+            result[i] = fresh[i] ?? lastGood.GetValueOrDefault(urls[i]);
+        }
+        return result;
+    }
+
+    // failed = links sem resposta agora; stale = desses, quantos ainda mostram a leitura anterior.
+    public static string? FetchStatus(int total, int failed, int stale) => failed switch
+    {
+        0 => null,
+        _ when stale == failed => failed == total ? "sem conexão · mostrando a última leitura" : $"{failed} agenda(s) sem resposta · última leitura",
+        _ when failed == total => "agenda indisponível",
+        _ => $"{failed} agenda(s) sem resposta",
+    };
 
     private void Publish()
     {

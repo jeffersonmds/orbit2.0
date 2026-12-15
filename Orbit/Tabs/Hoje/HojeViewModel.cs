@@ -19,6 +19,7 @@ public sealed partial class HojeViewModel : TabViewModel
 
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly string _todosPath;
+    private DateTime _shownDay; // dia que a aba está desenhando; o relógio percebe a virada
     // Lembretes das tarefas: confere a cada 30 s, e só com algum lembrete pendente (roda com a ilha recolhida).
     private readonly DispatcherTimer _reminders = new() { Interval = TimeSpan.FromSeconds(30) };
 
@@ -60,6 +61,7 @@ public sealed partial class HojeViewModel : TabViewModel
             _clock.Stop();
             return;
         }
+        _shownDay = DateTime.Today;
         UpdateClock();
         Agenda.Touch();
         RebuildWeek();
@@ -87,6 +89,19 @@ public sealed partial class HojeViewModel : TabViewModel
         Time = now.ToString("HH:mm", Pt);
         var date = now.ToString("dddd, d 'de' MMMM", Pt); // "domingo, 15 de novembro" → só a 1ª maiúscula
         Date = char.ToUpper(date[0], Pt) + date[1..];
+        if (DayTurned(_shownDay, now)) NewDay(now.Date);
+    }
+
+    public static bool DayTurned(DateTime shownDay, DateTime now) => shownDay != default && now.Date != shownDay.Date;
+
+    // Meia-noite com a aba aberta: "amanhã" vira hoje, a semana anda e a agenda volta pro dia novo.
+    private void NewDay(DateTime today)
+    {
+        _shownDay = today;
+        foreach (var t in Todos) t.RefreshLabel();
+        RefreshOverdue();
+        Agenda.Touch(newDay: true); // Day = hoje; busca a semana nova e o Changed redesenha os pontinhos
+        RebuildWeek();
     }
 
     [RelayCommand]
