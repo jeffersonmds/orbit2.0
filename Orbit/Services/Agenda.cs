@@ -91,6 +91,11 @@ public static class Agenda
         events.Where(e => !e.AllDay && e.Start - window <= now && now < e.Start + grace)
             .OrderBy(e => e.Start <= now).ThenBy(e => e.Start).FirstOrDefault();
 
+    // Reunião acontecendo agora (entra `early` antes: costuma-se entrar um pouco antes). Com sobreposição, a que
+    // começou por último (a anterior provavelmente acabou atrasada). Dia todo nunca é reunião.
+    public static AgendaEvent? Ongoing(IEnumerable<AgendaEvent> events, DateTime now, TimeSpan early) =>
+        events.Where(e => !e.AllDay && !e.IsTask && e.Start - early <= now && now < e.End).MaxBy(e => e.Start);
+
     // "Daily · 9 min" / "Daily · agora"; com link, avisa que o clique entra.
     public static string CountdownText(AgendaEvent e, DateTime now)
     {

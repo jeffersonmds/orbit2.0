@@ -17,7 +17,11 @@ public sealed record CameraMicUse(string App, bool Camera, bool Mic, DateTime Si
 
 // O que a pílula desenha: bolinha (verde se câmera, laranja se só microfone), nome, ícones e tempo.
 // MicMuted: mudo global ligado (Ctrl+Alt+M) — o ícone do microfone vira "cortado".
-public sealed record CameraMicDisplay(string App, bool Camera, bool Mic, string Time, bool MicMuted = false);
+// Label: o que a pílula escreve no meio (nome da reunião da agenda ou "Microfone em uso"; nunca o app).
+public sealed record CameraMicDisplay(string App, bool Camera, bool Mic, string Time, bool MicMuted = false)
+{
+    public string Label { get; init; } = "";
+}
 
 // "Quem está usando sua câmera e seu microfone" — as bolinhas verde/laranja do aparelho, no Windows.
 // Microfone: sessões de captura ativas no serviço de áudio (vale pra qualquer app). Câmera: o registro
@@ -173,13 +177,19 @@ public sealed class CameraMicWatcher : IDisposable
     }
 
     // Pílula: nome(s) do(s) app(s), ícones do que está em uso e há quanto tempo (do mais antigo).
-    public static CameraMicDisplay? Display(IReadOnlyList<CameraMicUse> uses, DateTime now, bool micMuted = false)
+    public static CameraMicDisplay? Display(IReadOnlyList<CameraMicUse> uses, DateTime now, bool micMuted = false, string? meeting = null)
     {
         if (uses.Count == 0) return null;
         var mins = (int)(now - uses.Min(u => u.Since)).TotalMinutes;
         var time = mins < 1 ? "agora" : mins < 60 ? $"{mins} min" : $"{mins / 60} h {mins % 60:00}";
-        return new CameraMicDisplay(string.Join(", ", uses.Select(u => u.App)), uses.Any(u => u.Camera), uses.Any(u => u.Mic), time, micMuted);
+        bool cam = uses.Any(u => u.Camera), mic = uses.Any(u => u.Mic);
+        return new CameraMicDisplay(string.Join(", ", uses.Select(u => u.App)), cam, mic, time, micMuted) { Label = Label(cam, mic, meeting) };
     }
+
+    // Meio da pílula: a reunião da agenda que está acontecendo; sem ela, o que está em uso.
+    public static string Label(bool camera, bool mic, string? meeting) =>
+        !string.IsNullOrWhiteSpace(meeting) ? meeting.Trim()
+        : camera && mic ? "Câmera e microfone em uso" : camera ? "Câmera em uso" : "Microfone em uso";
 
     // Texto (toast/acessibilidade): "Discord · câmera e microfone · 12 min"; vários: "Microfone: Discord, Brave".
     public static string? Describe(IReadOnlyList<CameraMicUse> uses, DateTime now)

@@ -174,7 +174,7 @@ public sealed partial class IslandViewModel
 
     private void ShowCameraMicActivity()
     {
-        CameraMicView = CameraMicWatcher.Display(_cameraMicUses, DateTime.Now, MicMuted);
+        CameraMicView = CameraMicWatcher.Display(_cameraMicUses, DateTime.Now, MicMuted, _agenda.Ongoing(DateTime.Now)?.Title);
         SetActivity(ActivityKind.CameraMic, CameraMicWatcher.Describe(_cameraMicUses, DateTime.Now));
     }
 

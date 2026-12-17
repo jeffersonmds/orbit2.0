@@ -53,7 +53,8 @@ rebuild (novo hash) e tente de novo. Evite pacotes NuGet com DLL nativa de terce
   `Orbit.exe --claude-hook`). Prioridade na pílula (`ActivityKind`, maior vence): tela remota de um aparelho >
   câmera/microfone em uso > atualização > Claude aguardando > reunião em até 10 min (Agenda) > Pomodoro > mídia.
   `CameraMicWatcher`: microfone pelas sessões de captura do serviço de áudio (qualquer app); câmera pelo
-  registro ConsentStore (nesta máquina só anota apps assinados). Mídia tocando mostra barrinhas (`AudioMeter`,
+  registro ConsentStore (nesta máquina só anota apps assinados). A pílula de câmera/mic nunca mostra o app: mostra a reunião da agenda
+  em andamento (`Agenda.Ongoing`, 5 min antes até o fim) ou "Microfone em uso". Pílula de atividade: 320×20. Mídia tocando mostra barrinhas (`AudioMeter`,
   timer só com elas visíveis).
 - **Clipboard** (`Tabs/Clips/`, namespace `Orbit.Tabs.Clips` — nunca `...Clipboard`, que esconderia
   `System.Windows.Clipboard`): `ClipboardWatcher` (WM_CLIPBOARDUPDATE) chama

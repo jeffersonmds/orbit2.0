@@ -504,11 +504,13 @@ public static class Program
             }, now) == "Microfone: Discord, Brave");
         Check("câmera/mic: nada em uso some da pílula", CameraMicWatcher.Describe(Array.Empty<CameraMicUse>(), now) is null);
         Check("câmera/mic: desenho da pílula com tempo", CameraMicWatcher.Display(new[] { new CameraMicUse("Zoom Meetings", false, true, now.AddMinutes(-12)) }, now)
-            == new CameraMicDisplay("Zoom Meetings", false, true, "12 min"));
+            == new CameraMicDisplay("Zoom Meetings", false, true, "12 min") { Label = "Microfone em uso" });
         Check("câmera/mic: desenho junta apps, ícones e passa de 1 h", CameraMicWatcher.Display(new[]
             {
                 new CameraMicUse("Teams", true, false, now.AddMinutes(-75)), new CameraMicUse("Discord", false, true, now),
-            }, now) == new CameraMicDisplay("Teams, Discord", true, true, "1 h 15"));
+            }, now) == new CameraMicDisplay("Teams, Discord", true, true, "1 h 15") { Label = "Câmera e microfone em uso" });
+        Check("câmera/mic: meio da pílula é a reunião da agenda, nunca o app", CameraMicWatcher.Label(false, true, " Retro Natal ") == "Retro Natal"
+            && CameraMicWatcher.Label(true, false, null) == "Câmera em uso" && CameraMicWatcher.Label(false, true, "") == "Microfone em uso");
         Check("câmera/mic: recém-começado diz agora", CameraMicWatcher.Display(new[] { new CameraMicUse("X", false, true, now) }, now)!.Time == "agora");
 
         Check("conta-gotas: hex", Orbit.Island.FrozenScreen.Hex(System.Windows.Media.Color.FromRgb(30, 144, 255)) == "#1E90FF");
@@ -1604,6 +1606,11 @@ public static class Program
                 && Agenda.CountdownText(meet, day.AddHours(10).AddMinutes(1)) == "A · agora — clique pra entrar");
             Check("agenda: contagem começa 10 min antes do próximo", Agenda.CountdownStart(new[] { ev14, ev10, allDay }, day.AddHours(8), TimeSpan.FromMinutes(10)) == day.AddHours(9).AddMinutes(50)
                 && Agenda.CountdownStart(new[] { ev10 }, day.AddHours(12), TimeSpan.FromMinutes(10)) is null);
+            var cinco = TimeSpan.FromMinutes(5);
+            Check("agenda: reunião acontecendo (5 min antes até o fim; dia todo não conta)", Agenda.Ongoing(new[] { ev10, allDay }, day.AddHours(9).AddMinutes(56), cinco) == ev10
+                && Agenda.Ongoing(new[] { ev10, allDay }, day.AddHours(9).AddMinutes(54), cinco) is null
+                && Agenda.Ongoing(new[] { ev10 }, day.AddHours(11), cinco) is null
+                && Agenda.Ongoing(new[] { ev10, ev1008 }, day.AddHours(10).AddMinutes(30), cinco) == ev1008);
             Check("agenda: cor só com mais de uma agenda", Agenda.ColorOf(0, 1) is null && Agenda.ColorOf(0, 2) != Agenda.ColorOf(1, 2));
             Check("agenda: dias com evento (dia todo de 2 dias conta nos dois)", marked.SetEquals(new[] { day, day.AddDays(1), day.AddDays(2) }));
 
@@ -2387,7 +2394,7 @@ public static class Program
         Check("monitor: centraliza em 1920 a 100%", IslandGeometry.PlaceOn(0, 0, 1920, 1.0) == (580, 0, 760, 400));
         Check("monitor: à esquerda a 150%", IslandGeometry.PlaceOn(-2560, 76, 2560, 1.5) == (-2560 + (2560 - 1140) / 2, 76, 1140, 600));
         Check("monitor: nome", Orbit.Tabs.Ajustes.AjustesViewModel.MonitorName(2, 2560, 1440) == "2 · 2560×1440");
-        Check("geometria: atividade baixa (não cobre as abas do navegador)", IslandGeometry.SizeFor(IslandMode.Atividade).Height <= 24
+        Check("geometria: atividade baixa (não cobre as abas do navegador)", IslandGeometry.SizeFor(IslandMode.Atividade).Height <= 20
             && IslandGeometry.CompactPeek.Height == IslandGeometry.SizeFor(IslandMode.Atividade).Height);
         Check("geometria: raio cresce com o estado",
             IslandGeometry.RadiusFor(IslandMode.Repouso) < IslandGeometry.RadiusFor(IslandMode.Expandida));

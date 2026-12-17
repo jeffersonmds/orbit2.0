@@ -68,6 +68,9 @@ public sealed partial class AgendaViewModel : ObservableObject
         _countdown.Tick += (_, _) => UpdateCountdown();
     }
 
+    // Reunião acontecendo agora (a pílula de câmera/mic mostra o nome dela).
+    public AgendaEvent? Ongoing(DateTime now) => Agenda.Ongoing(_events, now, TimeSpan.FromMinutes(5));
+
     // Clique na pílula com a contagem na vez: entra na reunião (false = sem link, segue o clique normal).
     public bool JoinCountdown()
     {
