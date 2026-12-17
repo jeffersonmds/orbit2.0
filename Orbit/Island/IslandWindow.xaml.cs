@@ -40,7 +40,7 @@ public partial class IslandWindow : Window
     private bool _released;
     private int _layoutGen;
     private IslandMode _lastMode = IslandMode.Repouso;
-    private bool _layoutCompact, _layoutActions;
+    private bool _layoutCompact, _layoutActions, _layoutCameraMic;
     private IntPtr _prevFg;
     private WinEventProc? _foregroundHook; // campo: o delegate não pode ser coletado enquanto o hook vive
     private IntPtr _foregroundHookHandle;
@@ -365,6 +365,9 @@ public partial class IslandWindow : Window
     // Bolinha do indicador pulsa devagar (como no aparelho); a animação só roda com ele visível.
     private void OnCameraMicChanged()
     {
+        // Atividade trocou pra câmera/mic (ou saiu dela) sem mudar o modo: a pílula muda de largura.
+        if (_vm.Mode == IslandMode.Atividade && _vm.ShowCameraMic != _layoutCameraMic && !_userHidden)
+            ApplyLayout(IslandMode.Atividade, animate: true);
         if (_vm.ShowCameraMic)
             CameraMicDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromSeconds(1.1))
             { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
@@ -417,7 +420,9 @@ public partial class IslandWindow : Window
         int gen = ++_layoutGen;
         bool compact = _layoutCompact = mode == IslandMode.Alerta && _vm.Peek?.Compact == true;
         bool actions = _layoutActions = mode == IslandMode.Alerta && !compact && _vm.Peek?.HasActions == true;
-        var size = compact ? IslandGeometry.CompactPeek : actions ? IslandGeometry.ActionPeek : IslandGeometry.SizeFor(mode);
+        bool cameraMic = _layoutCameraMic = mode == IslandMode.Atividade && _vm.ShowCameraMic;
+        var size = compact ? IslandGeometry.CompactPeek : actions ? IslandGeometry.ActionPeek
+            : cameraMic ? IslandGeometry.CameraMicPill : IslandGeometry.SizeFor(mode);
         var r = IslandGeometry.RadiusFor(compact ? IslandMode.Atividade : mode);
         Pill.CornerRadius = new CornerRadius(0, 0, r, r);
         // Orelhas do notch: do tamanho do canto (até 10), pra curva acompanhar a pílula.

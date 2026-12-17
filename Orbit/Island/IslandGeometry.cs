@@ -15,7 +15,7 @@ public static class IslandGeometry
 
     public static IslandSize SizeFor(IslandMode mode) => mode switch
     {
-        IslandMode.Atividade => new IslandSize(320, 30),
+        IslandMode.Atividade => new IslandSize(300, 24), // baixa: não cobre as abas do navegador
         IslandMode.Discreta => new IslandSize(130, 10),
         IslandMode.Alerta => new IslandSize(360, 56),
         IslandMode.Expandida => new IslandSize(720, 380),
@@ -24,7 +24,9 @@ public static class IslandGeometry
     };
 
     // Alerta de uma linha (Peek.Compact): mesma altura da pílula de atividade.
-    public static readonly IslandSize CompactPeek = new(280, 30);
+    public static readonly IslandSize CompactPeek = new(280, 24);
+    // Câmera/microfone em uso: só bolinha, ícones e tempo (quem está usando é óbvio pra quem está na reunião).
+    public static readonly IslandSize CameraMicPill = new(124, 24);
     // Alerta com botões: os botões vão numa linha larga embaixo do texto.
     public static readonly IslandSize ActionPeek = new(360, 96);
 
@@ -33,7 +35,7 @@ public static class IslandGeometry
     {
         IslandMode.Expandida => 22,
         IslandMode.Alerta => 18,
-        IslandMode.Atividade => 15,
+        IslandMode.Atividade => 12,
         IslandMode.Discreta => 5,
         IslandMode.Jogo => 9,
         _ => 5,
