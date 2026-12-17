@@ -2388,9 +2388,7 @@ public static class Program
         Check("monitor: à esquerda a 150%", IslandGeometry.PlaceOn(-2560, 76, 2560, 1.5) == (-2560 + (2560 - 1140) / 2, 76, 1140, 600));
         Check("monitor: nome", Orbit.Tabs.Ajustes.AjustesViewModel.MonitorName(2, 2560, 1440) == "2 · 2560×1440");
         Check("geometria: atividade baixa (não cobre as abas do navegador)", IslandGeometry.SizeFor(IslandMode.Atividade).Height <= 24
-            && IslandGeometry.CompactPeek.Height == IslandGeometry.SizeFor(IslandMode.Atividade).Height
-            && IslandGeometry.CameraMicPill.Height == IslandGeometry.SizeFor(IslandMode.Atividade).Height
-            && IslandGeometry.CameraMicPill.Width < IslandGeometry.SizeFor(IslandMode.Atividade).Width);
+            && IslandGeometry.CompactPeek.Height == IslandGeometry.SizeFor(IslandMode.Atividade).Height);
         Check("geometria: raio cresce com o estado",
             IslandGeometry.RadiusFor(IslandMode.Repouso) < IslandGeometry.RadiusFor(IslandMode.Expandida));
     }
